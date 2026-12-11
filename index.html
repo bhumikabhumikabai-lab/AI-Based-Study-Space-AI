@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>StudySpace AI</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg,#dbeafe,#ede9fe);
+    color: #222;
+    text-align: center;
+}
+
+.container {
+    max-width: 750px;
+    margin: 35px auto;
+    background: white;
+    padding: 30px;
+    border-radius: 20px;
+    box-shadow: 0 5px 25px #0002;
+}
+
+h1 {
+    color: #4338ca;
+    font-size: 32px;
+}
+
+.subtitle {
+    color: #666;
+}
+
+#webcam-container {
+    margin: 20px auto;
+    display: flex;
+    justify-content: center;
+}
+
+canvas {
+    width: 300px;
+    max-width: 100%;
+    border-radius: 15px;
+    border: 4px solid #c7d2fe;
+}
+
+button {
+    padding: 13px 25px;
+    margin: 10px;
+    border: none;
+    border-radius: 10px;
+    background: #4f46e5;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #3730a3;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.result {
+    margin-top: 20px;
+    padding: 20px;
+    background: #f3f4f6;
+    border-radius: 15px;
+}
+
+#prediction {
+    font-size: 25px;
+    font-weight: bold;
+    margin: 12px;
+}
+
+#suggestion {
+    color: #555;
+    font-size: 16px;
+}
+
+.progress {
+    background: #ddd;
+    height: 13px;
+    border-radius: 10px;
+    margin: 8px 0 15px;
+    overflow: hidden;
+}
+
+.bar {
+    height: 100%;
+    width: 0%;
+    background: #4f46e5;
+    transition: width 0.3s;
+}
+
+.class-box {
+    text-align: left;
+    margin-top: 15px;
+}
+
+.footer {
+    color: #888;
+    margin-top: 25px;
+    font-size: 13px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>📚 StudySpace AI</h1>
+
+    <p class="subtitle">
+        AI-Based Study Environment Detection System
+    </p>
+
+    <p>
+        Detect whether your surroundings are suitable
+        for studying using Machine Learning.
+    </p>
+
+    <div id="webcam-container"></div>
+
+    <button id="startBtn" onclick="startCamera()">
+        Start Detection
+    </button>
+
+    <button id="stopBtn" onclick="stopCamera()" disabled>
+        Stop Camera
+    </button>
+
+    <div class="result">
+
+        <h2>Detection Result</h2>
+
+        <div id="prediction">
+            Waiting for camera...
+        </div>
+
+        <p id="confidence">Confidence: --</p>
+
+        <p id="suggestion">
+            Start the camera to analyze your environment.
+        </p>
+
+    </div>
+
+    <h3>Class Predictions</h3>
+
+    <div id="label-container"></div>
+
+    <div class="footer">
+        Developed using Teachable Machine and TensorFlow.js
+        <br><br>
+        StudySpace AI | MCA Mini Project
+    </div>
+
+</div>
+
+<script>
+
+// Your Teachable Machine model URL
+const URL =
+"https://teachablemachine.withgoogle.com/models/p9T758wOW/";
+
+let model;
+let webcam;
+let running = false;
+let animationId;
+
+// Load the trained model
+async function loadModel() {
+
+    model = await tmImage.load(
+        URL + "model.json",
+        URL + "metadata.json"
+    );
+
+}
+
+// Start webcam
+async function startCamera() {
+
+    try {
+
+        document.getElementById("startBtn").disabled = true;
+
+        if (!model) {
+            document.getElementById("prediction").innerText =
+                "Loading AI Model...";
+            await loadModel();
+        }
+
+        webcam = new tmImage.Webcam(300, 300, true);
+
+        await webcam.setup();
+        await webcam.play();
+
+        document.getElementById("webcam-container")
+            .appendChild(webcam.canvas);
+
+        running = true;
+
+        document.getElementById("stopBtn").disabled = false;
+
+        document.getElementById("prediction").innerText =
+            "Analyzing environment...";
+
+        predict();
+
+    } catch (error) {
+
+        alert("Camera or model error: " + error.message);
+
+        document.getElementById("startBtn").disabled = false;
+
+    }
+
+}
+
+// Predict environment
+async function predict() {
+
+    if (!running) return;
+
+    webcam.update();
+
+    const predictions = await model.predict(webcam.canvas);
+
+    predictions.sort((a, b) => b.probability - a.probability);
+
+    const best = predictions[0];
+
+    const className = best.className;
+
+    const confidence = (best.probability * 100).toFixed(2);
+
+    document.getElementById("prediction").innerText =
+        className;
+
+    document.getElementById("confidence").innerText =
+        "Confidence: " + confidence + "%";
+
+    const name = className.toLowerCase();
+
+    if (name.includes("distract")) {
+
+        document.getElementById("prediction").style.color = "#dc2626";
+
+        document.getElementById("suggestion").innerText =
+            "⚠️ Distractions detected! Keep your phone away and organize your study space.";
+
+    }
+
+    else if (name.includes("study")) {
+
+        document.getElementById("prediction").style.color = "#16a34a";
+
+        document.getElementById("suggestion").innerText =
+            "✅ Great! Your environment looks suitable for studying. Keep focusing!";
+
+    }
+
+    else {
+
+        document.getElementById("suggestion").innerText =
+            "Environment classified as: " + className;
+
+    }
+
+    // Display all class predictions
+    const labelContainer =
+        document.getElementById("label-container");
+
+    labelContainer.innerHTML = "";
+
+    predictions.forEach(p => {
+
+        const percent = (p.probability * 100).toFixed(1);
+
+        const box = document.createElement("div");
+        box.className = "class-box";
+
+        const label = document.createElement("p");
+        label.innerText = p.className + ": " + percent + "%";
+
+        const progress = document.createElement("div");
+        progress.className = "progress";
+
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        bar.style.width = percent + "%";
+
+        progress.appendChild(bar);
+
+        box.appendChild(label);
+        box.appendChild(progress);
+
+        labelContainer.appendChild(box);
+
+    });
+
+    animationId = requestAnimationFrame(predict);
+
+}
+
+// Stop webcam
+function stopCamera() {
+
+    running = false;
+
+    if (animationId) {
+        cancelAnimationFrame(animationId);
+    }
+
+    if (webcam) {
+        webcam.stop();
+        webcam.canvas.remove();
+        webcam = null;
+    }
+
+    document.getElementById("prediction").innerText =
+        "Camera stopped";
+
+    document.getElementById("confidence").innerText =
+        "Confidence: --";
+
+    document.getElementById("suggestion").innerText =
+        "Click Start Detection to begin again.";
+
+    document.getElementById("startBtn").disabled = false;
+    document.getElementById("stopBtn").disabled = true;
+
+}
+
+</script>
+
+</body>
+</html>
